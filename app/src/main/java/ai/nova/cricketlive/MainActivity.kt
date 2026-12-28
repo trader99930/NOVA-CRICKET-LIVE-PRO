@@ -107,13 +107,6 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
         }
 
         rtmpCamera2 = RtmpCamera2(openGlView, this)
-        try {
-            val filter = ImageObjectFilterRender()
-            rtmpCamera2.glInterface.setFilter(filter)
-            filter.setScale(94f, 16f)
-            filter.setPosition(TranslateTo.BOTTOM)
-            scoreboardFilter = filter
-        } catch (_: Exception) {}
         requestPermissionsIfNeeded()
         webView.loadUrl("file:///android_asset/index.html")
     }
@@ -142,6 +135,15 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
         ) {
             rtmpCamera2.startPreview()
         }
+        try {
+            if (scoreboardFilter == null) {
+                val filter = ImageObjectFilterRender()
+                rtmpCamera2.glInterface.setFilter(filter)
+                filter.setScale(94f, 16f)
+                filter.setPosition(TranslateTo.BOTTOM)
+                scoreboardFilter = filter
+            }
+        } catch (_: Exception) {}
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
@@ -264,40 +266,43 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
 
         @JavascriptInterface
         fun updateStreamOverlay(teamLine: String, scoreLine: String, subLine: String) {
-            val filter = scoreboardFilter ?: return
-            try {
-                val bmp = Bitmap.createBitmap(960, 150, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E60B1C3D") }
-                val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.parseColor("#00E5FF")
-                    style = Paint.Style.STROKE
-                    strokeWidth = 5f
-                }
-                val rect = RectF(6f, 6f, 954f, 144f)
-                canvas.drawRoundRect(rect, 20f, 20f, bg)
-                canvas.drawRoundRect(rect, 20f, 20f, border)
+            if (!rtmpCamera2.isOnPreview && !rtmpCamera2.isStreaming) return
+            runOnUiThread {
+                val filter = scoreboardFilter ?: return@runOnUiThread
+                try {
+                    val bmp = Bitmap.createBitmap(960, 150, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bmp)
+                    val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E60B1C3D") }
+                    val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#00E5FF")
+                        style = Paint.Style.STROKE
+                        strokeWidth = 5f
+                    }
+                    val rect = RectF(6f, 6f, 954f, 144f)
+                    canvas.drawRoundRect(rect, 20f, 20f, bg)
+                    canvas.drawRoundRect(rect, 20f, 20f, border)
 
-                val pTeam = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.parseColor("#00E5FF")
-                    textSize = 28f
-                    isFakeBoldText = true
-                }
-                val pScore = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    textSize = 54f
-                    isFakeBoldText = true
-                }
-                val pSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.parseColor("#FFB300")
-                    textSize = 26f
-                    isFakeBoldText = true
-                }
-                canvas.drawText(teamLine.take(36), 30f, 44f, pTeam)
-                canvas.drawText(scoreLine.take(28), 30f, 108f, pScore)
-                canvas.drawText(subLine.take(36), 520f, 102f, pSub)
-                filter.setImage(bmp)
-            } catch (_: Exception) {}
+                    val pTeam = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#00E5FF")
+                        textSize = 28f
+                        isFakeBoldText = true
+                    }
+                    val pScore = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        textSize = 54f
+                        isFakeBoldText = true
+                    }
+                    val pSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#FFB300")
+                        textSize = 26f
+                        isFakeBoldText = true
+                    }
+                    canvas.drawText(teamLine.take(36), 30f, 44f, pTeam)
+                    canvas.drawText(scoreLine.take(28), 30f, 108f, pScore)
+                    canvas.drawText(subLine.take(36), 520f, 102f, pSub)
+                    filter.setImage(bmp)
+                } catch (_: Throwable) {}
+            }
         }
 
         @JavascriptInterface
