@@ -58,6 +58,8 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
     private lateinit var prefs: SharedPreferences
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var pendingStartPreview = false
+    private var pendingUseFront = false
 
     private var syncServerSocket: ServerSocket? = null
     @Volatile private var syncServerRunning = false
@@ -130,10 +132,16 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (openGlView.visibility == View.VISIBLE && !rtmpCamera2.isOnPreview &&
+        if ((pendingStartPreview || openGlView.visibility == View.VISIBLE) && !rtmpCamera2.isOnPreview &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         ) {
-            rtmpCamera2.startPreview()
+            pendingStartPreview = false
+            try {
+                rtmpCamera2.startPreview()
+                if (pendingUseFront != rtmpCamera2.isFrontCamera) rtmpCamera2.switchCamera()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Preview error: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
         }
         try {
             if (scoreboardFilter == null) {
@@ -244,16 +252,26 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
     inner class NovaBridge {
         @JavascriptInterface
         fun startNativeCamera(useFront: Boolean) = runOnUiThread {
+            pendingUseFront = useFront
+            pendingStartPreview = true
             openGlView.visibility = View.VISIBLE
             webView.setBackgroundColor(Color.TRANSPARENT)
-            if (!rtmpCamera2.isOnPreview &&
+            if (openGlView.holder.surface != null && openGlView.holder.surface.isValid && !rtmpCamera2.isOnPreview &&
                 ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
             ) {
-                rtmpCamera2.startPreview()
+                try {
+                    pendingStartPreview = false
+                    rtmpCamera2.startPreview()
+                    if (useFront != rtmpCamera2.isFrontCamera) rtmpCamera2.switchCamera()
+                } catch (_: Throwable) {
+                    pendingStartPreview = true
+                }
+            } else if (rtmpCamera2.isOnPreview) {
+                pendingStartPreview = false
+                try {
+                    if (useFront != rtmpCamera2.isFrontCamera) rtmpCamera2.switchCamera()
+                } catch (_: Exception) {}
             }
-            try {
-                if (useFront != rtmpCamera2.isFrontCamera) rtmpCamera2.switchCamera()
-            } catch (_: Exception) {}
         }
 
         @JavascriptInterface
