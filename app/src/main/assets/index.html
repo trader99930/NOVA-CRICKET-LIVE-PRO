@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NOVA Cricket Live Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <div class="brand-title">NOVA CRICKET LIVE</div>
+        <div class="brand-sub">STUDIO PRO v1.0</div>
+      </div>
+    </div>
+    <div class="status-pills">
+      <span id="pillMode" class="pill">SINGLE</span>
+      <span id="pillNet" class="pill ok">OFFLINE READY</span>
+      <span id="pillBat" class="pill">BAT --%</span>
+    </div>
+  </header>
+
+  <div id="eventBanner" class="event-banner">FOUR!</div>
+
+  <main class="container">
+    <!-- 1. HOME DASHBOARD -->
+    <section id="screen-home" class="screen active">
+      <div class="card" style="background:linear-gradient(135deg,#0f2042,#162a50,#0c1528);border-color:#00e5ff44;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <div>
+            <div style="font-size:18px;font-weight:900;">Welcome to Live Studio</div>
+            <div class="muted" style="margin-top:3px;">Professional scoring, Hindi AI commentary, TV graphics & multi-phone sync.</div>
+          </div>
+          <span class="tag live">READY</span>
+        </div>
+        <div class="grid-2" style="margin-top:12px;">
+          <button class="btn btn-primary" onclick="nav('setup')">+ New Match</button>
+          <button class="btn" onclick="nav('scoring')">Live Scoring</button>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div class="card" style="margin:0;cursor:pointer;" onclick="setMode('single')">
+          <div class="card-title">Mode A</div>
+          <div style="font-weight:800;">Single Mobile</div>
+          <div class="muted">Score + Camera + Commentary on one phone.</div>
+        </div>
+        <div class="card" style="margin:0;cursor:pointer;" onclick="nav('pair')">
+          <div class="card-title">Mode B</div>
+          <div style="font-weight:800;">Two Mobiles</div>
+          <div class="muted">Master Broadcast + Remote Scorer sync.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Quick Studio Tools</span></div>
+        <div class="grid-3">
+          <button class="btn btn-sm" onclick="nav('studio')">Camera</button>
+          <button class="btn btn-sm" onclick="nav('commentary')">Commentary</button>
+          <button class="btn btn-sm" onclick="nav('scorecard')">Scorecard</button>
+          <button class="btn btn-sm" onclick="nav('pair')">Pairing</button>
+          <button class="btn btn-sm" onclick="nav('history')">History</button>
+          <button class="btn btn-sm" onclick="nav('settings')">Settings</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Active / Recent Matches</span><span class="muted" id="homeMatchCount">0</span></div>
+        <div id="homeMatchList"></div>
+      </div>
+    </section>
+
+    <!-- 2. CREATE MATCH / SETUP -->
+    <section id="screen-setup" class="screen">
+      <div class="card">
+        <div class="card-title"><span>Create New Match</span><button class="btn btn-sm" onclick="nav('home')">Back</button></div>
+        <label>Tournament Name</label>
+        <input id="inTournament" placeholder="e.g. NOVA Premier League 2026" value="NOVA Premier League" />
+        <label>Match Title</label>
+        <input id="inMatchName" placeholder="e.g. Final Match" value="Match 1 - League Stage" />
+
+        <div class="grid-2">
+          <div>
+            <label>Team 1 Name</label>
+            <input id="inTeam1" value="NOVA WARRIORS" />
+          </div>
+          <div>
+            <label>Team 2 Name</label>
+            <input id="inTeam2" value="ROYAL STRIKERS" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label>Team 1 Color</label>
+            <input id="inColor1" type="color" value="#0091ea" style="height:38px;padding:3px;" />
+          </div>
+          <div>
+            <label>Team 2 Color</label>
+            <input id="inColor2" type="color" value="#ff3d57" style="height:38px;padding:3px;" />
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div>
+            <label>Format</label>
+            <select id="inFormat" onchange="onFormatChange()">
+              <option value="5">T5 (5 Overs)</option>
+              <option value="10">T10 (10 Overs)</option>
+              <option value="20" selected>T20 (20 Overs)</option>
+              <option value="30">T30 (30 Overs)</option>
+              <option value="50">ODI (50 Overs)</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+          <div>
+            <label>Overs</label>
+            <input id="inOvers" type="number" min="1" max="100" value="20" />
+          </div>
+          <div>
+            <label>Players / Team</label>
+            <input id="inPlayersCount" type="number" min="2" max="11" value="11" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label>Toss Winner</label>
+            <select id="inToss">
+              <option value="0">Team 1</option>
+              <option value="1">Team 2</option>
+            </select>
+          </div>
+          <div>
+            <label>Batting First</label>
+            <select id="inBatFirst">
+              <option value="0">Team 1</option>
+              <option value="1">Team 2</option>
+            </select>
+          </div>
+        </div>
+
+        <label>Team 1 Players (comma separated)</label>
+        <textarea id="inT1Players" rows="2">Aarav, Rohit, Virat, Shubman, Hardik, Suryakumar, Jadeja, Kuldeep, Bumrah, Shami, Siraj</textarea>
+        <label>Team 2 Players (comma separated)</label>
+        <textarea id="inT2Players" rows="2">Rahul, Yashasvi, Shreyas, Rishabh, Axar, Rinku, Ashwin, Chahal, Arshdeep, Mukesh, Umran</textarea>
+
+        <button class="btn btn-primary btn-block" onclick="startNewMatch()">Start Live Match</button>
+      </div>
+    </section>
+
+    <!-- 3. LIVE SCORING SCREEN -->
+    <section id="screen-scoring" class="screen">
+      <div id="liveScoreboard" class="scoreboard theme-international"></div>
+
+      <div class="card" style="padding:10px 12px;">
+        <div class="card-title" style="margin-bottom:6px;">
+          <span>Manual Over Control</span>
+          <span class="tag" id="lblOversLimit">20 OV</span>
+        </div>
+        <div class="grid-4">
+          <button class="btn btn-sm" onclick="adjustOvers(-1)">-1 Ov</button>
+          <button class="btn btn-sm btn-primary" onclick="adjustOvers(1)">+1 Ov</button>
+          <input id="inManualOvers" type="number" min="1" max="100" placeholder="Set" style="margin:0;padding:6px 8px;" />
+          <button class="btn btn-sm btn-success" onclick="setManualOvers()">Set Ov</button>
+        </div>
+      </div>
+
+      <div id="matchResultCard" class="card" style="display:none;border-color:var(--success);background:rgba(0,230,118,0.08);">
+        <div style="font-size:15px;font-weight:900;color:var(--success);" id="matchResultText"></div>
+        <div class="grid-2" style="margin-top:8px;">
+          <button class="btn btn-sm btn-primary" onclick="nav('scorecard')">View Full Scorecard</button>
+          <button class="btn btn-sm" onclick="nav('setup')">New Match</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span id="scoringContext">1st Innings • Ball by Ball</span>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" onclick="swapStrike()">Swap Strike</button>
+            <button class="btn btn-sm btn-warning" onclick="undoBall()">Undo</button>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:8px;">
+          <div>
+            <label>Striker</label>
+            <select id="selStriker" onchange="updatePlayers()"></select>
+          </div>
+          <div>
+            <label>Non-Striker</label>
+            <select id="selNonStriker" onchange="updatePlayers()"></select>
+          </div>
+        </div>
+        <label>Current Bowler</label>
+        <select id="selBowler" onchange="updatePlayers()"></select>
+
+        <div class="run-pad">
+          <button class="run-btn" onclick="scoreBall(0)">0</button>
+          <button class="run-btn" onclick="scoreBall(1)">1</button>
+          <button class="run-btn" onclick="scoreBall(2)">2</button>
+          <button class="run-btn" onclick="scoreBall(3)">3</button>
+          <button class="run-btn four" onclick="scoreBall(4)">4</button>
+          <button class="run-btn" onclick="scoreBall(5)">5</button>
+          <button class="run-btn six" onclick="scoreBall(6)">6</button>
+          <button class="run-btn wicket" onclick="openWicketModal()">OUT</button>
+        </div>
+
+        <div class="grid-4">
+          <button class="btn btn-sm" onclick="scoreExtra('WD')">Wide</button>
+          <button class="btn btn-sm" onclick="scoreExtra('NB')">No Ball</button>
+          <button class="btn btn-sm" onclick="scoreExtra('B')">Bye</button>
+          <button class="btn btn-sm" onclick="scoreExtra('LB')">Leg Bye</button>
+        </div>
+        <div class="grid-2" style="margin-top:8px;">
+          <button class="btn btn-sm" onclick="scoreExtra('PEN')">+5 Penalty</button>
+          <button class="btn btn-sm btn-success" id="btnEndInnings" onclick="endInningsManual()">End Innings</button>
+        </div>
+      </div>
+
+      <div id="wicketPanel" class="card" style="display:none;border-color:var(--accent);">
+        <div class="card-title" style="color:var(--accent);"><span>Record Wicket</span><button class="btn btn-sm" onclick="closeWicketModal()">Cancel</button></div>
+        <label>Dismissal Type</label>
+        <select id="selWicketType">
+          <option value="Bowled">Bowled</option>
+          <option value="Caught">Caught</option>
+          <option value="LBW">LBW</option>
+          <option value="Run Out">Run Out</option>
+          <option value="Stumped">Stumped</option>
+          <option value="Hit Wicket">Hit Wicket</option>
+          <option value="Retired Out">Retired Out</option>
+          <option value="Obstructing the Field">Obstructing the Field</option>
+        </select>
+        <label>Next Batter</label>
+        <select id="selNextBatter"></select>
+        <button class="btn btn-danger btn-block" onclick="confirmWicket()">Confirm Wicket</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Live Commentary Ticker</span><button class="btn btn-sm" onclick="nav('commentary')">More</button></div>
+        <div id="scoringCommPreview" class="comm-item">Match ready. Start scoring to generate live Hindi commentary!</div>
+      </div>
+    </section>
+
+    <!-- 4. COMMENTARY & VOICE -->
+    <section id="screen-commentary" class="screen">
+      <div class="card">
+        <div class="card-title"><span>Manual / Live Commentary</span></div>
+        <textarea id="inManualComm" rows="2" placeholder="Write Hindi or English commentary..."></textarea>
+        <div class="grid-2">
+          <button class="btn btn-primary" onclick="sendManualComm()">Send &amp; Speak</button>
+          <button class="btn btn-danger" onclick="stopVoice()">Stop Voice</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Dual AI Commentators (Male + Female)</span></div>
+        <label>Commentary Mode</label>
+        <select id="commPersona" onchange="saveSettings()">
+          <option value="dual" selected>Dual Dialogue: Rahul (Male) + Priya (Female)</option>
+          <option value="single">Single Commentator</option>
+        </select>
+        <label>Gemini API Key (optional, stored locally, never logged)</label>
+        <input id="inGeminiKey" type="password" placeholder="Paste Gemini API key for live AI dialogue" onchange="saveSettings()" />
+        <div class="muted" style="margin-bottom:8px;">Without a key, built-in offline Male+Female Hindi dialogues are used automatically.</div>
+        <div class="grid-2">
+          <button class="btn btn-sm btn-primary" onclick="testDualVoice()">Test Dual Voices</button>
+          <button class="btn btn-sm" onclick="saveSettings();toast('Gemini settings saved')">Save Key</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Voice Settings (Android TTS)</span></div>
+        <div class="grid-2">
+          <div>
+            <label>Language</label>
+            <select id="ttsLang" onchange="saveSettings()">
+              <option value="hi-IN">Hindi (hi-IN)</option>
+              <option value="en-IN">English India (en-IN)</option>
+              <option value="en-US">English US (en-US)</option>
+            </select>
+          </div>
+          <div>
+            <label>Auto Announce</label>
+            <select id="ttsAuto" onchange="saveSettings()">
+              <option value="on">Enabled</option>
+              <option value="off">Disabled</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label>Speed (<span id="lblRate">1.0</span>x)</label>
+            <input id="ttsRate" type="range" min="0.6" max="1.6" step="0.1" value="1.0" oninput="document.getElementById('lblRate').textContent=this.value;saveSettings()" />
+          </div>
+          <div>
+            <label>Pitch (<span id="lblPitch">1.0</span>)</label>
+            <input id="ttsPitch" type="range" min="0.6" max="1.6" step="0.1" value="1.0" oninput="document.getElementById('lblPitch').textContent=this.value;saveSettings()" />
+          </div>
+        </div>
+        <button class="btn btn-sm btn-block" onclick="testVoice()">Test Hindi Voice</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Commentary Feed</span></div>
+        <div id="commFeed"></div>
+      </div>
+    </section>
+
+    <!-- 5. CAMERA & STREAMING STUDIO -->
+    <section id="screen-studio" class="screen">
+      <div class="cam-box" id="camBox">
+        <div class="cam-placeholder">
+          <div style="font-size:28px;">🎥</div>
+          <div>Tap <b>Start Cam</b> for live camera preview</div>
+        </div>
+        <div class="cam-badge" id="camBadge">PREVIEW</div>
+        <div class="cam-overlay" id="camOverlay">
+          <span id="camScoreText">NOVA 0/0 (0.0)</span>
+          <span id="camRightText">CRR 0.00</span>
+        </div>
+      </div>
+      <div class="grid-3" style="margin-bottom:10px;">
+        <button class="btn btn-sm btn-primary" onclick="startCamera()">Start Cam</button>
+        <button class="btn btn-sm" onclick="switchCamera()">Switch Cam</button>
+        <button class="btn btn-sm btn-danger" onclick="stopCamera()">Stop Cam</button>
+      </div>
+
+      <div class="card" style="padding:10px 12px;margin-bottom:10px;">
+        <div class="card-title" style="margin-bottom:6px;">
+          <span>Live Quick Score</span>
+          <button class="btn btn-sm btn-warning" onclick="undoBall()">Undo</button>
+        </div>
+        <div class="grid-4" style="margin-bottom:6px;">
+          <button class="btn btn-sm" onclick="scoreBall(0)">0</button>
+          <button class="btn btn-sm" onclick="scoreBall(1)">1</button>
+          <button class="btn btn-sm" onclick="scoreBall(2)">2</button>
+          <button class="btn btn-sm" onclick="scoreBall(3)">3</button>
+        </div>
+        <div class="grid-4">
+          <button class="btn btn-sm" style="background:rgba(41,121,255,0.3);border-color:var(--four);" onclick="scoreBall(4)">4</button>
+          <button class="btn btn-sm" style="background:rgba(168,85,247,0.32);border-color:var(--six);" onclick="scoreBall(6)">6</button>
+          <button class="btn btn-sm" onclick="scoreExtra('WD')">WD</button>
+          <button class="btn btn-sm btn-danger" onclick="scoreExtra('NB')">NB</button>
+        </div>
+        <div class="grid-2" style="margin-top:6px;">
+          <button class="btn btn-sm btn-danger" onclick="nav('scoring');openWicketModal();">OUT / Wicket</button>
+          <button class="btn btn-sm" onclick="adjustOvers(1)">+1 Over</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Live Broadcast Configuration</span></div>
+        <label>Destination Platform</label>
+        <select id="streamPlatform" onchange="onStreamPlatformChange()">
+          <option value="youtube">YouTube Live (RTMPS)</option>
+          <option value="facebook">Facebook Live (RTMPS)</option>
+          <option value="custom">Custom RTMP/RTMPS Server</option>
+        </select>
+        <label>RTMP / RTMPS Server URL</label>
+        <input id="streamUrl" value="rtmps://a.rtmps.youtube.com/live2" />
+        <label>Stream Key (stored locally, never logged)</label>
+        <input id="streamKey" type="password" placeholder="Paste your stream key here" />
+        <div class="grid-3">
+          <div>
+            <label>Resolution</label>
+            <select id="streamRes"><option>480p</option><option selected>720p</option><option>1080p</option></select>
+          </div>
+          <div>
+            <label>FPS</label>
+            <select id="streamFps"><option>24</option><option selected>30</option><option>60</option></select>
+          </div>
+          <div>
+            <label>Bitrate</label>
+            <select id="streamBitrate"><option>1500 kbps</option><option selected>2500 kbps</option><option>4500 kbps</option></select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <button class="btn btn-sm" onclick="saveStreamConfig()">Save Config</button>
+          <button class="btn btn-sm" onclick="toggleLandscape()">Toggle Landscape</button>
+        </div>
+        <div class="muted" style="margin-top:8px;">
+          Note: This standalone APK provides live camera preview + TV scoreboard overlay + stream config storage. Hardware H.264/AAC RTMP encoding with OpenGL overlay composition &amp; PCM TTS mixing requires building the full Gradle/Kotlin/RootEncoder module.
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. TWO-MOBILE PAIRING -->
+    <section id="screen-pair" class="screen">
+      <div class="card">
+        <div class="card-title"><span>Two-Mobile Pairing</span></div>
+        <div class="grid-2" style="margin-bottom:10px;">
+          <button class="btn btn-primary" onclick="setMode('master')">Master (Broadcast)</button>
+          <button class="btn" onclick="setMode('controller')">Controller (Scorer)</button>
+        </div>
+        <div class="list-item">
+          <div>
+            <div class="muted">Local Wi-Fi IP</div>
+            <div style="font-weight:900;font-size:15px;" id="lblLocalIp">Checking...</div>
+          </div>
+          <span class="tag">PORT 8765</span>
+        </div>
+        <div class="list-item">
+          <div>
+            <div class="muted">Match Room ID</div>
+            <div style="font-weight:900;font-size:15px;" id="lblRoomId">NOVA-0000</div>
+          </div>
+          <div>
+            <div class="muted">Pairing PIN</div>
+            <div style="font-weight:900;font-size:15px;color:var(--warning);" id="lblPairPin">4829</div>
+          </div>
+        </div>
+        <button class="btn btn-sm btn-block" onclick="regenerateRoom()">Generate New Room &amp; PIN</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Live Wi-Fi Auto-Sync (Port 8765)</span></div>
+        <div class="muted" style="margin-bottom:8px;">Same Wi-Fi/hotspot par bina internet ke Mobile 2 se Mobile 1 par live score bhejein.</div>
+        <div class="grid-2" style="margin-bottom:10px;">
+          <button class="btn btn-sm btn-success" onclick="startMasterSync()">Start Master Server</button>
+          <button class="btn btn-sm btn-danger" onclick="stopMasterSync()">Stop Server</button>
+        </div>
+        <label>Master Phone IP (Controller phone mein daalein)</label>
+        <input id="inMasterIp" placeholder="e.g. 192.168.1.10" />
+        <label>Master Pairing PIN</label>
+        <input id="inMasterPin" placeholder="4-digit PIN" />
+        <button class="btn btn-sm btn-primary btn-block" onclick="saveControllerTarget()">Connect Controller Auto-Sync</button>
+        <div class="muted" id="lblSyncStatus" style="margin-top:6px;">Status: Idle</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Instant State Sync (Offline / Wi-Fi)</span></div>
+        <div class="muted" style="margin-bottom:8px;">Share the current match state JSON with another phone to mirror or continue scoring offline.</div>
+        <div class="grid-2">
+          <button class="btn btn-sm btn-primary" onclick="exportMatchJson()">Share Match JSON</button>
+          <button class="btn btn-sm" onclick="toggleImportBox()">Import JSON</button>
+        </div>
+        <div id="importBox" style="display:none;margin-top:10px;">
+          <textarea id="inImportJson" rows="4" placeholder="Paste match JSON here..."></textarea>
+          <button class="btn btn-success btn-sm btn-block" onclick="importMatchJson()">Load Match</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. SCORECARD & STATS -->
+    <section id="screen-scorecard" class="screen">
+      <div class="card">
+        <div class="card-title">
+          <span>Full Scorecard</span>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" onclick="exportCsv()">CSV</button>
+            <button class="btn btn-sm btn-primary" onclick="shareSummary()">Share</button>
+          </div>
+        </div>
+        <div id="scorecardContent"></div>
+      </div>
+    </section>
+
+    <!-- 8. HISTORY -->
+    <section id="screen-history" class="screen">
+      <div class="card">
+        <div class="card-title"><span>Match History</span></div>
+        <div id="historyList"></div>
+      </div>
+    </section>
+
+    <!-- 9. SETTINGS & THEMES -->
+    <section id="screen-settings" class="screen">
+      <div class="card">
+        <div class="card-title"><span>Scoreboard Theme</span></div>
+        <select id="selTheme" onchange="changeTheme(this.value)">
+          <option value="international">1. International Cricket TV</option>
+          <option value="ipl">2. IPL-style Original Sports</option>
+          <option value="neon">3. Modern Neon</option>
+          <option value="dark">4. Dark Sports</option>
+          <option value="minimal">5. Minimal Scorebar</option>
+          <option value="custom">6. Custom Team Colors</option>
+        </select>
+        <div id="themePreview" class="scoreboard theme-international"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>Device &amp; Broadcast Settings</span></div>
+        <div class="grid-2">
+          <button class="btn btn-sm" onclick="toggleKeepAwake()">Keep Screen On</button>
+          <button class="btn btn-sm" onclick="toggleLandscape()">Landscape Mode</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="home" onclick="nav('home')"><span class="nav-icon">🏠</span>Home</button>
+    <button class="nav-btn" data-tab="scoring" onclick="nav('scoring')"><span class="nav-icon">🏏</span>Score</button>
+    <button class="nav-btn" data-tab="studio" onclick="nav('studio')"><span class="nav-icon">🎥</span>Studio</button>
+    <button class="nav-btn" data-tab="commentary" onclick="nav('commentary')"><span class="nav-icon">🎙️</span>Voice</button>
+    <button class="nav-btn" data-tab="scorecard" onclick="nav('scorecard')"><span class="nav-icon">📊</span>Stats</button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
