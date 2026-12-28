@@ -1,17 +1,30 @@
 package ai.nova.cricketlive
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.wifi.WifiManager
+import android.os.BatteryManager
 import android.os.Bundle
-import android.view.Gravity
+import android.speech.tts.TextToSpeech
+import android.text.format.Formatter
+import android.util.Base64
 import android.view.SurfaceHolder
+import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -19,87 +32,69 @@ import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.util.Locale
 
-class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback {
+@Suppress("DEPRECATION")
+class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback, TextToSpeech.OnInitListener {
 
     private lateinit var openGlView: OpenGlView
     private lateinit var rtmpCamera2: RtmpCamera2
-    private lateinit var statusText: TextView
-    private lateinit var urlInput: EditText
-    private lateinit var keyInput: EditText
-    private lateinit var btnStream: Button
+    private lateinit var webView: WebView
+    private lateinit var prefs: SharedPreferences
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    private var syncServerSocket: ServerSocket? = null
+    @Volatile private var syncServerRunning = false
+    @Volatile private var syncPin = ""
+    @Volatile private var lastSyncedJson = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        prefs = getSharedPreferences("nova_cricket_live_prefs", MODE_PRIVATE)
+        tts = TextToSpeech(this, this)
 
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.parseColor("#090D16"))
 
         openGlView = OpenGlView(this)
+        openGlView.visibility = View.GONE
         openGlView.holder.addCallback(this)
         root.addView(openGlView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
 
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
-            setBackgroundColor(Color.parseColor("#CC090D16"))
-        }
-
-        statusText = TextView(this).apply {
-            text = "NOVA Live Studio • Ready for YouTube / Facebook RTMPS"
-            setTextColor(Color.parseColor("#00E5FF"))
-            textSize = 14f
-        }
-        controls.addView(statusText)
-
-        urlInput = EditText(this).apply {
-            hint = "RTMP/RTMPS URL"
-            setText("rtmps://live-api-s.facebook.com:443/rtmp/")
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-        }
-        controls.addView(urlInput)
-
-        keyInput = EditText(this).apply {
-            hint = "Paste Stream Key (never logged)"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-        }
-        controls.addView(keyInput)
-
-        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-
-        btnStream = Button(this).apply {
-            text = "START LIVE"
-            setOnClickListener { toggleStream() }
-        }
-        val btnSwitch = Button(this).apply {
-            text = "SWITCH CAM"
-            setOnClickListener {
-                try {
-                    rtmpCamera2.switchCamera()
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, e.message, Toast.LENGTH_SHORT).show()
-                }
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#090D16"))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.allowFileAccess = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            addJavascriptInterface(NovaBridge(), "NovaBridge")
+            webViewClient = WebViewClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun getDefaultVideoPoster(): Bitmap =
+                    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             }
         }
-        btnRow.addView(btnStream, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        btnRow.addView(btnSwitch, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        controls.addView(btnRow)
-
-        val params = FrameLayout.LayoutParams(
+        root.addView(webView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM
-        )
-        root.addView(controls, params)
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         setContentView(root)
 
         rtmpCamera2 = RtmpCamera2(openGlView, this)
         requestPermissionsIfNeeded()
+        webView.loadUrl("file:///android_asset/index.html")
     }
 
     private fun requestPermissionsIfNeeded() {
@@ -110,30 +105,18 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
         }
     }
 
-    private fun toggleStream() {
-        if (!rtmpCamera2.isStreaming) {
-            val baseUrl = urlInput.text.toString().trim().trimEnd('/')
-            val key = keyInput.text.toString().trim()
-            if (baseUrl.isEmpty() || key.isEmpty()) {
-                Toast.makeText(this, "Enter Server URL and Stream Key", Toast.LENGTH_SHORT).show()
-                return
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val res = tts?.setLanguage(Locale("hi", "IN"))
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.setLanguage(Locale.ENGLISH)
             }
-            if (rtmpCamera2.prepareAudio() && rtmpCamera2.prepareVideo(1280, 720, 30, 2500 * 1024, 0)) {
-                rtmpCamera2.startStream("$baseUrl/$key")
-                btnStream.text = "STOP LIVE"
-                statusText.text = "Connecting..."
-            } else {
-                Toast.makeText(this, "Encoder init failed", Toast.LENGTH_SHORT).show()
-            }
-        } else {
-            rtmpCamera2.stopStream()
-            btnStream.text = "START LIVE"
-            statusText.text = "Stream stopped"
+            ttsReady = true
         }
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (!rtmpCamera2.isOnPreview &&
+        if (openGlView.visibility == View.VISIBLE && !rtmpCamera2.isOnPreview &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         ) {
             rtmpCamera2.startPreview()
@@ -141,21 +124,235 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (rtmpCamera2.isStreaming) rtmpCamera2.stopStream()
         if (rtmpCamera2.isOnPreview) rtmpCamera2.stopPreview()
     }
 
-    override fun onConnectionStarted(url: String) = runOnUiThread { statusText.text = "Connecting to server..." }
-    override fun onConnectionSuccess() = runOnUiThread { statusText.text = "LIVE NOW!" }
+    override fun onConnectionStarted(url: String) = runOnUiThread {
+        Toast.makeText(this, "Connecting to live stream...", Toast.LENGTH_SHORT).show()
+    }
+    override fun onConnectionSuccess() = runOnUiThread {
+        Toast.makeText(this, "LIVE NOW!", Toast.LENGTH_SHORT).show()
+    }
     override fun onConnectionFailed(reason: String) = runOnUiThread {
-        statusText.text = "Failed: $reason"
+        Toast.makeText(this, "Stream failed: $reason", Toast.LENGTH_LONG).show()
         rtmpCamera2.stopStream()
-        btnStream.text = "START LIVE"
     }
     override fun onNewBitrate(bitrate: Long) {}
-    override fun onDisconnect() = runOnUiThread { statusText.text = "Disconnected" }
-    override fun onAuthError() = runOnUiThread { statusText.text = "Auth Error (check stream key)" }
-    override fun onAuthSuccess() = runOnUiThread { statusText.text = "Authenticated" }
+    override fun onDisconnect() = runOnUiThread {
+        Toast.makeText(this, "Stream disconnected", Toast.LENGTH_SHORT).show()
+    }
+    override fun onAuthError() = runOnUiThread {
+        Toast.makeText(this, "Auth Error: check Stream Key", Toast.LENGTH_LONG).show()
+    }
+    override fun onAuthSuccess() = runOnUiThread {
+        Toast.makeText(this, "Stream authenticated", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun stopSyncServerInternal() {
+        syncServerRunning = false
+        try { syncServerSocket?.close() } catch (_: Exception) {}
+        syncServerSocket = null
+    }
+
+    private fun handleSyncClient(socket: Socket) {
+        try {
+            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
+            val out = socket.getOutputStream()
+            val req = reader.readLine() ?: run { socket.close(); return }
+            var len = 0
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isEmpty()) break
+                if (line.lowercase(Locale.US).startsWith("content-length:")) {
+                    len = line.substring(15).trim().toIntOrNull() ?: 0
+                }
+            }
+            val body = if (len > 0) {
+                val buf = CharArray(len)
+                var read = 0
+                while (read < len) {
+                    val r = reader.read(buf, read, len - read)
+                    if (r == -1) break
+                    read += r
+                }
+                String(buf, 0, read)
+            } else ""
+
+            val parts = req.split(" ")
+            val method = parts.getOrNull(0) ?: "GET"
+            val path = parts.getOrNull(1) ?: "/"
+            var code = 200
+            var resp = "{\"ok\":true}"
+
+            if (path.startsWith("/status")) {
+                resp = "{\"ok\":true,\"role\":\"master\"}"
+            } else if ("POST".equals(method, true) && path.startsWith("/sync")) {
+                if (syncPin.isEmpty() || path.contains("pin=$syncPin")) {
+                    lastSyncedJson = body
+                    val b64 = Base64.encodeToString(body.toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP)
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onRemoteStateBase64 && window.onRemoteStateBase64('$b64');", null)
+                    }
+                } else {
+                    code = 403; resp = "{\"ok\":false,\"error\":\"invalid_pin\"}"
+                }
+            }
+            val bytes = resp.toByteArray(StandardCharsets.UTF_8)
+            val headers = "HTTP/1.1 $code OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+            out.write(headers.toByteArray(StandardCharsets.UTF_8))
+            out.write(bytes)
+            out.flush()
+            socket.close()
+        } catch (_: Exception) {
+            try { socket.close() } catch (_: Exception) {}
+        }
+    }
+
+    override fun onDestroy() {
+        stopSyncServerInternal()
+        if (rtmpCamera2.isStreaming) rtmpCamera2.stopStream()
+        if (rtmpCamera2.isOnPreview) rtmpCamera2.stopPreview()
+        tts?.stop(); tts?.shutdown()
+        super.onDestroy()
+    }
+
+    inner class NovaBridge {
+        @JavascriptInterface
+        fun startNativeCamera(useFront: Boolean) = runOnUiThread {
+            openGlView.visibility = View.VISIBLE
+            webView.setBackgroundColor(Color.TRANSPARENT)
+            if (!rtmpCamera2.isOnPreview &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            ) {
+                rtmpCamera2.startPreview()
+            }
+            try {
+                if (useFront != rtmpCamera2.isFrontCamera) rtmpCamera2.switchCamera()
+            } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun stopNativeCamera() = runOnUiThread {
+            if (rtmpCamera2.isStreaming) rtmpCamera2.stopStream()
+            if (rtmpCamera2.isOnPreview) rtmpCamera2.stopPreview()
+            openGlView.visibility = View.GONE
+            webView.setBackgroundColor(Color.parseColor("#090D16"))
+        }
+
+        @JavascriptInterface
+        fun startRtmpStream(url: String, key: String) = runOnUiThread {
+            val base = url.trim().trimEnd('/')
+            val k = key.trim()
+            if (base.isEmpty() || k.isEmpty()) {
+                Toast.makeText(this@MainActivity, "Enter Server URL & Stream Key", Toast.LENGTH_SHORT).show()
+                return@runOnUiThread
+            }
+            openGlView.visibility = View.VISIBLE
+            webView.setBackgroundColor(Color.TRANSPARENT)
+            if (!rtmpCamera2.isStreaming) {
+                if (rtmpCamera2.prepareAudio() && rtmpCamera2.prepareVideo(1280, 720, 30, 2500 * 1024, 0)) {
+                    rtmpCamera2.startStream("$base/$k")
+                } else {
+                    Toast.makeText(this@MainActivity, "Encoder init failed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun stopRtmpStream() = runOnUiThread {
+            if (rtmpCamera2.isStreaming) rtmpCamera2.stopStream()
+        }
+
+        @JavascriptInterface
+        fun speak(text: String, langTag: String, rate: Float, pitch: Float) {
+            if (!ttsReady || text.isBlank()) return
+            val locale = if (langTag.startsWith("en")) {
+                if (langTag.contains("IN")) Locale("en", "IN") else Locale.US
+            } else Locale("hi", "IN")
+            tts?.setLanguage(locale)
+            tts?.setSpeechRate(rate.coerceIn(0.5f, 2.0f))
+            tts?.setPitch(pitch.coerceIn(0.5f, 2.0f))
+            tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "nova_${System.currentTimeMillis()}")
+        }
+
+        @JavascriptInterface fun stopSpeaking() { tts?.stop() }
+        @JavascriptInterface fun isTtsReady(): Boolean = ttsReady
+        @JavascriptInterface fun saveData(key: String, value: String) { prefs.edit().putString(key, value).apply() }
+        @JavascriptInterface fun loadData(key: String): String = prefs.getString(key, "") ?: ""
+        @JavascriptInterface fun showToast(msg: String) = runOnUiThread {
+            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+        }
+        @JavascriptInterface fun shareText(title: String, content: String) {
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_TEXT, content)
+            }
+            startActivity(Intent.createChooser(i, title))
+        }
+        @JavascriptInterface fun setKeepScreenOn(on: Boolean) = runOnUiThread {
+            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        @JavascriptInterface fun setLandscape(on: Boolean) = runOnUiThread {
+            requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        @JavascriptInterface fun getLocalIp(): String {
+            return try {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                val ip = wm?.connectionInfo?.ipAddress ?: 0
+                if (ip != 0) Formatter.formatIpAddress(ip) else "Offline / No Wi-Fi"
+            } catch (_: Exception) { "Offline / No Wi-Fi" }
+        }
+        @JavascriptInterface fun getBatteryLevel(): Int {
+            return try {
+                val st = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val l = st?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val s = st?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+                if (l >= 0 && s > 0) (l * 100 / s) else -1
+            } catch (_: Exception) { -1 }
+        }
+        @JavascriptInterface fun isNetworkConnected(): Boolean {
+            return try {
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                cm?.activeNetworkInfo?.isConnected == true
+            } catch (_: Exception) { false }
+        }
+        @JavascriptInterface fun startSyncServer(pin: String) {
+            syncPin = pin.trim()
+            if (syncServerRunning) return
+            Thread {
+                try {
+                    syncServerSocket = ServerSocket(8765)
+                    syncServerRunning = true
+                    showToast("Master Sync Server ON (port 8765)")
+                    while (syncServerRunning) {
+                        val c = syncServerSocket?.accept() ?: break
+                        Thread { handleSyncClient(c) }.start()
+                    }
+                } catch (e: Exception) {
+                    syncServerRunning = false
+                }
+            }.start()
+        }
+        @JavascriptInterface fun stopSyncServer() { stopSyncServerInternal() }
+        @JavascriptInterface fun pushSyncState(hostIp: String, pin: String, json: String) {
+            if (hostIp.isBlank()) return
+            Thread {
+                try {
+                    val conn = URL("http://${hostIp.trim()}:8765/sync?pin=${pin.trim()}").openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 2000
+                    conn.readTimeout = 2000
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.outputStream.use { it.write(json.toByteArray(StandardCharsets.UTF_8)) }
+                    conn.responseCode
+                    conn.disconnect()
+                } catch (_: Exception) {}
+            }.start()
+        }
+    }
 }

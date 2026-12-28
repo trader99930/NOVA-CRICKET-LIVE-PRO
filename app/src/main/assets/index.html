@@ -382,6 +382,10 @@
           <button class="btn btn-sm" onclick="saveStreamConfig()">Save Config</button>
           <button class="btn btn-sm" onclick="toggleLandscape()">Toggle Landscape</button>
         </div>
+        <div class="grid-2" style="margin-top:8px;">
+          <button class="btn btn-sm btn-danger" onclick="if(window.NovaBridge && NovaBridge.startRtmpStream){saveStreamConfig();NovaBridge.startRtmpStream(document.getElementById('streamUrl').value,document.getElementById('streamKey').value);}">GO LIVE (RTMPS)</button>
+          <button class="btn btn-sm" onclick="if(window.NovaBridge && NovaBridge.stopRtmpStream){NovaBridge.stopRtmpStream();}">STOP LIVE</button>
+        </div>
         <div class="muted" style="margin-top:8px;">
           Note: This standalone APK provides live camera preview + TV scoreboard overlay + stream config storage. Hardware H.264/AAC RTMP encoding with OpenGL overlay composition &amp; PCM TTS mixing requires building the full Gradle/Kotlin/RootEncoder module.
         </div>
