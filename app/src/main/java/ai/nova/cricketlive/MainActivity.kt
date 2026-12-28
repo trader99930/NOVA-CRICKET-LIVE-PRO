@@ -8,7 +8,10 @@ import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
@@ -32,6 +35,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
+import com.pedro.encoder.utils.gl.TranslateTo
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
 import java.io.BufferedReader
@@ -48,6 +53,7 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
 
     private lateinit var openGlView: OpenGlView
     private lateinit var rtmpCamera2: RtmpCamera2
+    private var scoreboardFilter: ImageObjectFilterRender? = null
     private lateinit var webView: WebView
     private lateinit var prefs: SharedPreferences
     private var tts: TextToSpeech? = null
@@ -101,6 +107,13 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
         }
 
         rtmpCamera2 = RtmpCamera2(openGlView, this)
+        try {
+            val filter = ImageObjectFilterRender()
+            rtmpCamera2.glInterface.setFilter(filter)
+            filter.setScale(94f, 16f)
+            filter.setPosition(TranslateTo.BOTTOM)
+            scoreboardFilter = filter
+        } catch (_: Exception) {}
         requestPermissionsIfNeeded()
         webView.loadUrl("file:///android_asset/index.html")
     }
@@ -247,6 +260,44 @@ class MainActivity : AppCompatActivity(), ConnectChecker, SurfaceHolder.Callback
             if (rtmpCamera2.isOnPreview) rtmpCamera2.stopPreview()
             openGlView.visibility = View.GONE
             webView.setBackgroundColor(Color.parseColor("#090D16"))
+        }
+
+        @JavascriptInterface
+        fun updateStreamOverlay(teamLine: String, scoreLine: String, subLine: String) {
+            val filter = scoreboardFilter ?: return
+            try {
+                val bmp = Bitmap.createBitmap(960, 150, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E60B1C3D") }
+                val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#00E5FF")
+                    style = Paint.Style.STROKE
+                    strokeWidth = 5f
+                }
+                val rect = RectF(6f, 6f, 954f, 144f)
+                canvas.drawRoundRect(rect, 20f, 20f, bg)
+                canvas.drawRoundRect(rect, 20f, 20f, border)
+
+                val pTeam = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#00E5FF")
+                    textSize = 28f
+                    isFakeBoldText = true
+                }
+                val pScore = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 54f
+                    isFakeBoldText = true
+                }
+                val pSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#FFB300")
+                    textSize = 26f
+                    isFakeBoldText = true
+                }
+                canvas.drawText(teamLine.take(36), 30f, 44f, pTeam)
+                canvas.drawText(scoreLine.take(28), 30f, 108f, pScore)
+                canvas.drawText(subLine.take(36), 520f, 102f, pSub)
+                filter.setImage(bmp)
+            } catch (_: Exception) {}
         }
 
         @JavascriptInterface

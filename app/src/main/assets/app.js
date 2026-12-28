@@ -564,6 +564,15 @@ function renderScoreboardOnly() {
   const s = computeInnings(m, m.inningsIndex);
   document.getElementById("camScoreText").textContent = `${s.teamName} ${s.runs}/${s.wickets} (${s.oversStr})`;
   document.getElementById("camRightText").textContent = `CRR ${s.crr}`;
+  if (hasBridge() && typeof window.NovaBridge.updateStreamOverlay === "function") {
+    const b1 = s.batters[s.striker] || { name: s.striker, r: 0, b: 0 };
+    const bw = s.bowlers[s.bowler] || { name: s.bowler, w: 0, r: 0 };
+    window.NovaBridge.updateStreamOverlay(
+      `${s.teamName} vs ${s.bowlTeamName}`,
+      `${s.runs}/${s.wickets} (${s.oversStr})`,
+      `CRR ${s.crr} • *${b1.name} ${b1.r}(${b1.b})`
+    );
+  }
 }
 
 function populatePlayerSelectors(m) {
