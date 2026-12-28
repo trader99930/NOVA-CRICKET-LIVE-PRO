@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "rooms": {
+      "$roomId": {
+        ".read": "auth != null",
+        ".write": "auth != null && (data.child('hostUid').val() === auth.uid || data.child('controllers').child(auth.uid).val() === true)"
+      }
+    }
+  }
+}
